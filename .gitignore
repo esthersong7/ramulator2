@@ -3,3 +3,16 @@ build/
 ext/
 ramulator2
 *.so
+
+*.trace
+*.yaml
+*.json
+*.txt
+
+*.orig
+*.rej
+
+log/
+
+*.patch
+*.pyc

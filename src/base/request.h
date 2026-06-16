@@ -17,13 +17,29 @@ struct Request {
   // 0 = Read, 1 = Write. The device spec defines all others
   struct Type {
     enum : int {
+      // DRAM requests
       Read = 0, 
-      Write,
+      Write = 1,
+
+      // PIM requests
+      PIM_MAC_AB = 4,
+      PIM_MAC_SB = 5,
+      PIM_MAC_PB = 6,
+      PIM_WR_GB = 7,
+      PIM_MV_SB = 8,
+      PIM_MV_GB = 9,
+      PIM_SFM = 10,
+      PIM_SET_MODEL = 11,
+      PIM_SET_HEAD = 12,
+      PIM_BARRIER = 13,
+      PIM_WR_OFT = 14,
+      PIM_MAC_PBK = 15
     };
   };
 
   int type_id = -1;    // An identifier for the type of the request
   int source_id = -1;  // An identifier for where the request is coming from (e.g., which core)
+  int pbk_nbg = 0;     // PBK active unit count (trace optional field)
 
   int command = -1;          // The command that need to be issued to progress the request
   int final_command = -1;    // The final command that is needed to finish the request
