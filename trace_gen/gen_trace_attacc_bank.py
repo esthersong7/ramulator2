@@ -558,6 +558,9 @@ def Attention(L,
               sparse_row_override=False,
               sparse_col_override=False,
               sparse_pbr_window=8,
+              oft_row_bits=3,
+              oft_col_bits=3,
+              oft_enable_bits=1,
               sparse_pbk_sched='phase',
               is_qk_dim64=False,
               starc_mode=False,
@@ -580,6 +583,12 @@ def Attention(L,
       else:
         normalized.append(max(0, int(L)))
     channel_lens = normalized
+
+  oft_row_bits = max(1, int(oft_row_bits))
+  oft_col_bits = max(1, int(oft_col_bits))
+  oft_enable_bits = max(1, int(oft_enable_bits))
+  if sparse_row_override and sparse_pbr_window > (1 << oft_row_bits):
+    raise ValueError("sparse_pbr_window exceeds the representable OFT row-offset range")
 
   cmd_estimate_wrgb.append([])
   cmd_estimate_mac.append([])
@@ -1049,10 +1058,9 @@ def Attention(L,
       g_end = min(g_start + grid_cols, max_slots)
 
       # Grid 단위 WR_OFT 오버헤드:
-      # bits_per_slot = n_units * (row:3 + col:3 + en:1) = 16 * 7 = 112 bits
-      # wr_count = ceil(active_slots * 112 / 256)
+      # WR_OFT is modeled as 256-bit transfers of packed unit offsets.
       wr_cmds = []
-      bits_per_slot = n_units * 7
+      bits_per_slot = n_units * (oft_row_bits + oft_col_bits + oft_enable_bits)
       for lch in sorted(ch_schedules):
         active_slots = 0
         first_active_slot = None
@@ -1563,6 +1571,9 @@ def run_attention(dhead,
                   sparse_row_override=False,
                   sparse_col_override=False,
                   sparse_pbr_window=8,
+                  oft_row_bits=3,
+                  oft_col_bits=3,
+                  oft_enable_bits=1,
                   sparse_pbk_sched='phase',
                   is_qk_dim64=False,
                   starc_mode=False,
@@ -1738,6 +1749,9 @@ def run_attention(dhead,
                 sparse_row_override=sparse_row_override,
                 sparse_col_override=sparse_col_override,
                 sparse_pbr_window=sparse_pbr_window,
+                oft_row_bits=oft_row_bits,
+                oft_col_bits=oft_col_bits,
+                oft_enable_bits=oft_enable_bits,
                 sparse_pbk_sched=sparse_pbk_sched,
                 is_qk_dim64=is_qk_dim64,
                 starc_mode=starc_mode,
@@ -1823,6 +1837,9 @@ def run_attention(dhead,
                 sparse_row_override=sparse_row_override,
                 sparse_col_override=sparse_col_override,
                 sparse_pbr_window=sparse_pbr_window,
+                oft_row_bits=oft_row_bits,
+                oft_col_bits=oft_col_bits,
+                oft_enable_bits=oft_enable_bits,
                 sparse_pbk_sched=sparse_pbk_sched,
                 is_qk_dim64=is_qk_dim64,
                 starc_mode=starc_mode,
@@ -2306,6 +2323,9 @@ def run_attention(dhead,
         'sparse_row_override': bool(sparse_row_override),
         'sparse_col_override': bool(sparse_col_override),
         'sparse_pbr_window': int(sparse_pbr_window),
+        'oft_row_bits': int(oft_row_bits),
+        'oft_col_bits': int(oft_col_bits),
+        'oft_enable_bits': int(oft_enable_bits),
         'sparse_pbk_sched': str(sparse_pbk_sched),
         'is_qk_dim64': bool(is_qk_dim64),
         'starc_mode': bool(starc_mode),
@@ -2405,6 +2425,18 @@ def main():
                       type=int,
                       default=8,
                       help="PBR row window size used by row override scheduler")
+  parser.add_argument("--oft_row_bits",
+                      type=int,
+                      default=3,
+                      help="OFT row-offset field width for write-volume modeling")
+  parser.add_argument("--oft_col_bits",
+                      type=int,
+                      default=3,
+                      help="OFT column-offset field width for write-volume modeling")
+  parser.add_argument("--oft_enable_bits",
+                      type=int,
+                      default=1,
+                      help="OFT enable field width for write-volume modeling")
   parser.add_argument("--sparse_pbk_sched",
                       type=str,
                       default="phase",
@@ -2492,6 +2524,9 @@ def main():
                 sparse_row_override=bool(args.sparse_row_override),
                 sparse_col_override=bool(args.sparse_col_override),
                 sparse_pbr_window=args.sparse_pbr_window,
+                oft_row_bits=args.oft_row_bits,
+                oft_col_bits=args.oft_col_bits,
+                oft_enable_bits=args.oft_enable_bits,
                 sparse_pbk_sched=args.sparse_pbk_sched,
                 is_qk_dim64=bool(args.is_qk_dim64),
                 starc_mode=bool(args.starc_mode),
